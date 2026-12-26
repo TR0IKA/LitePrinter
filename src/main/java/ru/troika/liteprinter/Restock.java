@@ -171,6 +171,7 @@ public final class Restock {
         switch (stage) {
             case GO -> {
                 if (walker.active()) {
+                    timer = 0; // the walker detects being stuck itself
                     if (!walker.tick()) giveUp();
                 } else if (sight(box) != null) {
                     walker.stop();
@@ -263,7 +264,7 @@ public final class Restock {
                 } else if (walker.active()) {
                     walker.tick();
                 } else if (p.position().distanceTo(Vec3.atBottomCenterOf(box)) > 1.2) {
-                    walker.start(n -> n.distSqr(box) <= 1, box);
+                    walker.start(n -> n.equals(box), box);
                 }
             }
             case IDLE -> {}

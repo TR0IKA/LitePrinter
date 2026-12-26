@@ -37,6 +37,7 @@ public final class Builder {
     private int pendingTicks;
     private int delay;
     private int clock;
+    private int idle;
 
     public boolean running() {
         return running;
@@ -64,6 +65,7 @@ public final class Builder {
         ignored.clear();
         boxes = null;
         pending = null;
+        idle = 0;
         restock.reset();
         walker.stop();
     }
@@ -177,11 +179,12 @@ public final class Builder {
             if (targets.isEmpty()) {
                 boxes = null; // check once more
                 delay = 20;
-            } else {
+            } else if (Config.data.autoWalk && ++idle > 400) {
                 stop("Осталось " + targets.size() + " блоков, которые я не могу поставить (нет опоры, пути или ресурсов)");
             }
             return;
         }
+        idle = 0;
         Vec3 eye = Util.mc().player.getEyePosition();
         batch.sort(Comparator.comparingDouble(t -> Vec3.atCenterOf(t.pos).distanceToSqr(eye)));
 
@@ -202,6 +205,8 @@ public final class Builder {
             }
         }
         if (!mayMove) return;
+        // With walking off, wait for the player to come closer.
+        if (!available.isEmpty() && !Config.data.autoWalk) return;
         if (available.isEmpty()) {
             if (!restock.start(missing, schematicBlocks)) {
                 Item first = missing.keySet().iterator().next();
@@ -211,7 +216,7 @@ public final class Builder {
         }
         Target goal = available.getFirst();
         double reach = Config.data.radius - 0.7;
-        boolean walking = Config.data.autoWalk && walker.start(n -> {
+        boolean walking = walker.start(n -> {
             double d = Vec3.atBottomCenterOf(n).add(0, 1.62, 0).distanceTo(Vec3.atCenterOf(goal.pos));
             boolean inside = n.equals(goal.pos) || n.above().equals(goal.pos);
             return !inside && d <= reach;
