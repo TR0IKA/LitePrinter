@@ -69,6 +69,8 @@ public final class Config {
         if (d == null) return new Data();
         if (d.skipBlocks == null) d.skipBlocks = new ArrayList<>();
         if (d.scaffoldBlocks == null) d.scaffoldBlocks = new ArrayList<>();
+        d.scaffoldBlocks.removeIf(s -> s == null || net.minecraft.resources.Identifier.tryParse(s) == null);
+        d.skipBlocks.removeIf(s -> s == null || net.minecraft.resources.Identifier.tryParse(s) == null);
         d.radius = Math.clamp(d.radius, 2.0, 4.5);
         d.delayTicks = Math.clamp(d.delayTicks, 1, 40);
         d.cameraSpeed = Math.clamp(d.cameraSpeed, 3, 45);

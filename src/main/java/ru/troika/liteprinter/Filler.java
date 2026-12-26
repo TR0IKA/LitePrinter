@@ -19,6 +19,9 @@ public final class Filler {
     private final Walker walker;
     private final Set<BlockPos> pending = new LinkedHashSet<>();
     private final Set<BlockPos> finished = new HashSet<>();
+    /** What each container still lacks. */
+    private final Map<BlockPos, List<ItemStack>> lacking = new HashMap<>();
+    private int failed;
     final Map<Item, Integer> missing = new HashMap<>();
     private BlockPos current;
     private int timer;
@@ -32,26 +35,28 @@ public final class Filler {
         pending.clear();
         finished.clear();
         missing.clear();
+        lacking.clear();
+        failed = 0;
         current = null;
     }
 
     void add(BlockPos pos, BlockGetter schematic) {
-        if (!finished.contains(pos) && schematic.getBlockEntity(pos) instanceof Container c && !c.isEmpty()) pending.add(pos);
+        if (finished.contains(pos) || !(schematic.getBlockEntity(pos) instanceof Container c) || c.isEmpty()) return;
+        if (!pending.add(pos)) return;
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int i = 0; i < c.getContainerSize(); i++) if (!c.getItem(i).isEmpty()) stacks.add(c.getItem(i).copy());
+        lacking.put(pos, stacks);
     }
 
     int left() {
-        return pending.size();
+        return pending.size() + failed;
     }
 
     boolean busy() {
         return current != null;
     }
 
-    private void done(boolean success) {
-        if (success) {
-            pending.remove(current);
-            finished.add(current);
-        }
+    private void done() {
         walker.stop();
         current = null;
     }
@@ -67,11 +72,8 @@ public final class Filler {
             Vec3 eye = p.getEyePosition();
             for (BlockPos pos : pending.stream().sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceToSqr(eye))).toList()) {
                 if (!(level.getBlockEntity(pos) instanceof Container)) continue;
-                if (!(schematic.getBlockEntity(pos) instanceof Container want)) continue;
                 boolean have = false;
-                for (int i = 0; i < want.getContainerSize(); i++) {
-                    ItemStack s = want.getItem(i);
-                    if (s.isEmpty()) continue;
+                for (ItemStack s : lacking.get(pos)) {
                     if (Util.findSlot(s.getItem()) >= 0) have = true;
                     else missing.merge(s.getItem(), s.getCount(), Integer::sum);
                 }
@@ -97,7 +99,8 @@ public final class Filler {
             BlockHitResult hit = Util.anyFace(current);
             if (hit == null) {
                 BlockPos goal = current;
-                if (!Config.data.autoWalk || !walker.start(n -> n.distSqr(goal) <= 6, goal, null)) giveUp();
+                if (++timer > 5) giveUp();
+                else if (!Config.data.autoWalk || !walker.start(n -> n.distSqr(goal) <= 6, goal, null)) giveUp();
                 return true;
             }
             if (++timer > 100) {
@@ -120,20 +123,40 @@ public final class Filler {
         // In a double chest the "right" half comes first.
         int offset = level.getBlockState(current).toString().contains("type=left") ? 27 : 0;
         int own = menu.slots.size() - 36;
-        for (int i = 0; i < want.getContainerSize() && i + offset < own; i++) {
+        List<ItemStack> left = new ArrayList<>();
+        boolean blocked = false;
+        for (int i = 0; i < want.getContainerSize(); i++) {
             ItemStack needed = want.getItem(i);
             if (needed.isEmpty()) continue;
+            if (i + offset >= own) {
+                blocked = true;
+                continue;
+            }
             ItemStack there = menu.getSlot(i + offset).getItem();
-            if (!there.isEmpty() && (!ItemStack.isSameItemSameComponents(there, needed) || there.getCount() >= needed.getCount())) continue;
+            if (!there.isEmpty() && !ItemStack.isSameItemSameComponents(there, needed)) {
+                blocked = true;
+                continue;
+            }
+            if (there.getCount() >= needed.getCount()) continue;
             for (int s = own; s < menu.slots.size(); s++) {
                 if (!ItemStack.isSameItemSameComponents(menu.getSlot(s).getItem(), needed)) continue;
                 move(menu, s, i + offset, needed.getCount() - there.getCount());
                 wait = 3;
                 return true;
             }
+            // Not in the inventory in exactly this form.
+            if (Util.findSlot(needed.getItem()) >= 0) blocked = true;
+            else left.add(needed.copyWithCount(needed.getCount() - there.getCount()));
         }
         p.closeContainer();
-        done(true);
+        if (left.isEmpty()) {
+            pending.remove(current);
+            finished.add(current);
+            if (blocked) failed++;
+        } else {
+            lacking.put(current, left);
+        }
+        done();
         return true;
     }
 
@@ -152,6 +175,7 @@ public final class Filler {
 
     private void giveUp() {
         pending.remove(current);
-        done(false);
+        failed++;
+        done();
     }
 }

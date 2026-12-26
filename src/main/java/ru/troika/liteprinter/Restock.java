@@ -34,6 +34,7 @@ public final class Restock {
     private int wait;
     private int taken;
     private int slot;
+    private int walks;
     /** Set when the player has to step in. */
     String error;
 
@@ -60,6 +61,7 @@ public final class Restock {
     /** Starts a trip; false if no source of the needed items exists. */
     boolean start(Map<Item, Integer> items, Set<BlockPos> schematic) {
         needed = items;
+        walks = 0;
         this.schematic = schematic;
         taken = 0;
         error = null;
@@ -179,7 +181,7 @@ public final class Restock {
                 } else if (sight(box) != null) {
                     walker.stop();
                     to(Stage.OPEN);
-                } else if (!Config.data.autoWalk || !walker.start(n -> n.distSqr(box) <= 6, box, null)) {
+                } else if (!Config.data.autoWalk || ++walks > 5 || !walker.start(n -> n.distSqr(box) <= 6, box, null)) {
                     giveUp();
                 }
             }

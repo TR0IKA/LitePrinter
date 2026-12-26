@@ -42,6 +42,8 @@ public final class Builder {
     private int boxIndex;
     private int minY;
     private Target pending;
+    private final Map<BlockPos, Integer> attempts = new HashMap<>();
+    private boolean placedSinceRetry;
     private int pendingTicks;
     private BlockPos supportSpot;
     private boolean rechecked;
@@ -86,6 +88,8 @@ public final class Builder {
         targets.clear();
         schematicBlocks.clear();
         ignored.clear();
+        attempts.clear();
+        placedSinceRetry = false;
         boxes = null;
         cursor = null;
         pending = null;
@@ -107,6 +111,8 @@ public final class Builder {
         walker.stop();
         restock.reset();
         Util.releaseKeys();
+        var p = Util.mc().player;
+        if (p != null && p.containerMenu != p.inventoryMenu) p.closeContainer();
         Util.say(reason);
     }
 
@@ -276,7 +282,13 @@ public final class Builder {
                 rechecked = true;
                 boxes = null; // check once more
                 delay = 20;
-            } else if (targets.isEmpty() || (Config.data.autoWalk && ++idle > 400)) {
+            } else if (placedSinceRetry && !targets.isEmpty() && targets.stream().allMatch(t -> ignored.getOrDefault(t.pos, 0) == Integer.MAX_VALUE)) {
+                // Something was built since these failed, so they may work now.
+                placedSinceRetry = false;
+                ignored.clear();
+                attempts.clear();
+            } else if (targets.isEmpty() || (Config.data.autoWalk && ++idle > 400)
+                    || targets.stream().allMatch(t -> ignored.getOrDefault(t.pos, 0) == Integer.MAX_VALUE)) {
                 wrapUp(Mode.FILL);
             }
             return;
@@ -330,14 +342,24 @@ public final class Builder {
             }
             supportSpot = null;
         }
+        // Several walks without being able to place it: give up on this block for now.
+        if (attempts.merge(goal.pos, 1, Integer::sum) > 4) {
+            fail(goal.pos);
+            return;
+        }
         if (walker.start(near, goal.pos, null)) return;
         if (useScaffold) {
             if (Scaffold.available() == 0 && restock.start(Scaffold.wanted(), schematicBlocks)) return;
             if (walker.start(near, goal.pos, scaffold)) return;
         }
-        // Try another block now; this one is retried later.
-        ignored.put(goal.pos, clock + 200);
+        fail(goal.pos);
         delay = 2;
+    }
+
+    /** Retried later; skipped for good after repeated failures. */
+    private void fail(BlockPos pos) {
+        int count = attempts.merge(pos, 10, Integer::sum);
+        ignored.put(pos, count >= 30 ? Integer.MAX_VALUE : clock + 100);
     }
 
     /** Where to put a scaffold block so that the target gets a neighbour to be placed against. */
@@ -390,7 +412,7 @@ public final class Builder {
         Planner.Click click = fluid ? null : Planner.plan(t.pos, t.state);
         BlockHitResult hit = fluid ? fluidHit(t) : click == null ? null : click.hit();
         if (hit == null || ++pendingTicks > 60) {
-            ignored.put(t.pos, clock + 200);
+            fail(t.pos);
             endPlacement();
             return;
         }
@@ -416,6 +438,8 @@ public final class Builder {
         // If the server refuses the block, do not hammer the same spot.
         ignored.put(t.pos, clock + Config.data.delayTicks + 10);
         delay = Config.data.delayTicks;
+        attempts.remove(t.pos);
+        placedSinceRetry = true;
         endPlacement();
     }
 

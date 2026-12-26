@@ -21,6 +21,7 @@ public final class Scaffold {
 
     private final Set<BlockPos> placed = new LinkedHashSet<>();
     private String world = "";
+    private final Set<BlockPos> walked = new HashSet<>();
     private BlockPos breaking;
     private int timer;
 
@@ -34,6 +35,7 @@ public final class Scaffold {
     void load() {
         placed.clear();
         breaking = null;
+        walked.clear();
         world = worldKey();
         try {
             if (!Files.exists(FILE)) return;
@@ -145,11 +147,13 @@ public final class Scaffold {
             if (level.getBlockState(breaking).isAir()) {
                 placed.remove(breaking);
                 breaking = null;
+                walked.clear();
                 save();
                 return true;
             }
             BlockHitResult hit = Util.anyFace(breaking);
             if (hit == null || ++timer > 600) {
+                walked.add(breaking);
                 breaking = null;
                 return true;
             }
@@ -168,17 +172,20 @@ public final class Scaffold {
         List<BlockPos> list = new ArrayList<>(placed);
         Collections.reverse(list);
         for (BlockPos pos : list) {
-            if (safeToBreak(pos) && Util.anyFace(pos) != null) {
+            if (!(timer > 600 && walked.contains(pos)) && safeToBreak(pos) && Util.anyFace(pos) != null) {
                 breaking = pos;
                 timer = 0;
                 return true;
             }
         }
         if (Config.data.autoWalk) {
-            for (BlockPos pos : list.stream().limit(20).toList()) {
+            for (BlockPos pos : list.stream().filter(b -> !walked.contains(b)).limit(20).toList()) {
                 if (walker.start(n -> !n.below().equals(pos)
                         && net.minecraft.world.phys.Vec3.atBottomCenterOf(n).add(0, 1.62, 0)
-                        .distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(pos)) < Config.data.radius - 0.7, pos, null)) return true;
+                        .distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(pos)) < Config.data.radius - 0.7, pos, null)) {
+                    walked.add(pos);
+                    return true;
+                }
             }
         }
         return false;
