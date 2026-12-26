@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "liteprinter",
+  "version": "${version}",
+  "name": "LitePrinter",
+  "description": "Builds Litematica schematics automatically.",
+  "authors": ["Troika", "Claude Sonnet 5.6"],
+  "environment": "client",
+  "entrypoints": { "client": ["ru.troika.liteprinter.LitePrinter"] },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*",
+    "litematica": "*"
+  }
+}
