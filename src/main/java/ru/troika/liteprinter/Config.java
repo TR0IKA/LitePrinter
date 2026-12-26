@@ -32,6 +32,13 @@ public final class Config {
         public boolean useOrderFile = false;
         public boolean screenButtons = true;
         public int glassOpacity = 35;
+        public boolean useScaffold = true;
+        public boolean removeScaffold = true;
+        public List<String> scaffoldBlocks = new ArrayList<>(List.of("minecraft:dirt", "minecraft:cobblestone", "minecraft:netherrack"));
+        public boolean buildFluids = false;
+        public boolean fillContainers = false;
+        public boolean materialTheme = false;
+        public boolean glassBlur = true;
         public List<String> skipBlocks = new ArrayList<>();
     }
 
@@ -61,6 +68,7 @@ public final class Config {
     private static Data sanitize(Data d) {
         if (d == null) return new Data();
         if (d.skipBlocks == null) d.skipBlocks = new ArrayList<>();
+        if (d.scaffoldBlocks == null) d.scaffoldBlocks = new ArrayList<>();
         d.radius = Math.clamp(d.radius, 2.0, 4.5);
         d.delayTicks = Math.clamp(d.delayTicks, 1, 40);
         d.cameraSpeed = Math.clamp(d.cameraSpeed, 3, 45);

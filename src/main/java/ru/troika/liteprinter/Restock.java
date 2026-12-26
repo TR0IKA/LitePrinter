@@ -27,6 +27,7 @@ public final class Restock {
     private Stage stage = Stage.IDLE;
     private Map<Item, Integer> needed = Map.of();
     private BlockPos box;
+    private Set<BlockPos> schematic = Set.of();
     private boolean own;
     private int shulkersBefore;
     private int timer;
@@ -59,6 +60,7 @@ public final class Restock {
     /** Starts a trip; false if no source of the needed items exists. */
     boolean start(Map<Item, Integer> items, Set<BlockPos> schematic) {
         needed = items;
+        this.schematic = schematic;
         taken = 0;
         error = null;
         if (Util.freeSlots() < 2) return false;
@@ -125,6 +127,7 @@ public final class Restock {
         double bestScore = Double.MAX_VALUE;
         for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -4, -r), me.offset(r, 4, r))) {
             if (!(Util.mc().level.getBlockState(p).getBlock() instanceof ShulkerBoxBlock)) continue;
+            if (schematic.contains(p)) continue; // part of the build, not a supply box
             Set<Item> inside = known.get(p);
             if (inside != null && Collections.disjoint(inside, needed.keySet())) continue;
             double score = p.distSqr(me) + (inside == null ? 10000 : 0);
@@ -176,7 +179,7 @@ public final class Restock {
                 } else if (sight(box) != null) {
                     walker.stop();
                     to(Stage.OPEN);
-                } else if (!Config.data.autoWalk || !walker.start(n -> n.distSqr(box) <= 6, box)) {
+                } else if (!Config.data.autoWalk || !walker.start(n -> n.distSqr(box) <= 6, box, null)) {
                     giveUp();
                 }
             }
@@ -264,7 +267,7 @@ public final class Restock {
                 } else if (walker.active()) {
                     walker.tick();
                 } else if (p.position().distanceTo(Vec3.atBottomCenterOf(box)) > 1.2) {
-                    walker.start(n -> n.equals(box), box);
+                    walker.start(n -> n.equals(box), box, null);
                 }
             }
             case IDLE -> {}

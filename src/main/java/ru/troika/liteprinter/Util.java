@@ -61,6 +61,27 @@ public final class Util {
         return hit;
     }
 
+    /** Any visible face of a block. */
+    static BlockHitResult anyFace(BlockPos block) {
+        for (Direction d : Direction.values()) {
+            BlockHitResult hit = visibleFace(block, d, 0);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    static String id(net.minecraft.world.level.block.Block block) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString();
+    }
+
+    static void releaseKeys() {
+        var o = mc().options;
+        o.keyUp.setDown(false);
+        o.keyDown.setDown(false);
+        o.keyJump.setDown(false);
+        o.keyShift.setDown(false);
+    }
+
     static int findSlot(Item item) {
         for (int i = 0; i < 36; i++) {
             if (mc().player.getInventory().getItem(i).is(item)) return i;
